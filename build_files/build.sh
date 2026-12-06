@@ -1,27 +1,46 @@
-#!/bin/bash
-
+#!/usr/bin/bash
 set -ouex pipefail
 
-# Copy the contents of system_files/ of the git repo to /
+# Copy custom system files into the image
 cp -avf "/ctx/system_files"/. /
 
-### Install packages
+# Install build dependencies and existing utility
+dnf5 install -y \
+    tmux \
+    git \
+    gcc-c++ \
+    make \
+    cmake \
+    extra-cmake-modules \
+    libplasma-devel \
+    kf6-ki18n-devel \
+    kf6-kcmutils-devel \
+    knighttime-devel \
+    qt6-qtdeclarative-devel \
+    qt6-qtmultimedia
 
-# Packages can be installed from any enabled yum repo on the image.
-# RPMfusion repos are available by default in ublue main images
-# List of rpmfusion packages can be found here:
-# https://mirrors.rpmfusion.org/mirrorlist?path=free/fedora/updates/43/x86_64/repoview/index.html&protocol=https&redirect=1
+# Download the official v2.17.0 source
+git clone --depth 1 --branch v2.17.0 \
+    https://github.com/luisbocanegra/plasma-smart-video-wallpaper-reborn.git \
+    /tmp/plasma-smart-video-wallpaper-reborn
 
-# this installs a package from fedora repos
-dnf5 install -y tmux
+# Configure and compile
+cmake -S /tmp/plasma-smart-video-wallpaper-reborn \
+      -B /tmp/plasma-smart-video-wallpaper-reborn/build \
+      -DCMAKE_BUILD_TYPE=Release
 
-# Use a COPR Example:
-#
-# dnf5 -y copr enable ublue-os/staging
-# dnf5 -y install package
-# Disable COPRs so they don't end up enabled on the final image:
-# dnf5 -y copr disable ublue-os/staging
+cmake --build /tmp/plasma-smart-video-wallpaper-reborn/build \
+      --parallel "$(nproc)"
 
-#### Example for enabling a System Unit File
+# Install the wallpaper plugin system-wide
+cmake --install /tmp/plasma-smart-video-wallpaper-reborn/build
 
+# Ensure the login-screen helper script is executable
+chmod 755 \
+    /usr/share/plasma/wallpapers/luisbocanegra.smart.video.wallpaper.reborn/contents/ui/tools/gdbus_get_signal.sh
+
+# Remove downloaded source files
+rm -rf /tmp/plasma-smart-video-wallpaper-reborn
+
+# Enable Podman socket
 systemctl enable podman.socket
